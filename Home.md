@@ -133,7 +133,7 @@ scConGraph.sankey(scg_obj,np.array(edge_weight_comb), TGI = 0.3963, Option = "Ov
   <img width="200"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/fe342c6d-a43d-4ad3-ae84-7f5cf2dc139a">
 </p>
 
-Identification of drug responses
+Identify drug response types
 
 ``` Python
 table=scConGraph.drugresponse(scg_obj,np.array(edge_weight_comb), TGI = 0.3963)
