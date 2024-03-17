@@ -119,8 +119,9 @@ The alluvial diagram represents the alignment between control and treated cell p
 ``` Python
 scConGraph.sankey(scg_obj,np.array(edge_weight_comb))
 ``` 
+
 <p align="center">
-  <img width="200"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/15ec188f-7780-4b26-8258-a82b6c58d9c0">
+  <img width="200"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/7880f9dc-1aad-48f3-a16a-bc6c13129013">
 </p>
 
 Integrate the overall drug response index TGI% (Tumor growth Inhibition).
@@ -129,7 +130,7 @@ TGI = 0.3963
 scConGraph.sankey(scg_obj,np.array(edge_weight_comb), TGI = 0.3963, Option = "Overall")
 ``` 
 <p align="center">
-  <img width="200"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/466b3794-4f2f-4967-81f6-5c2d0aad6fe1">
+  <img width="200"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/fe342c6d-a43d-4ad3-ae84-7f5cf2dc139a">
 </p>
 
 Identification of drug responses
