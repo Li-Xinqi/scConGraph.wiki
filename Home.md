@@ -60,19 +60,19 @@ scConGraph.proProcess(scg_obj)
 cls_resolutions = 0.5
 scConGraph.runClustering(scg_obj,cls_resolutions)
 ```
-## 2. Construct a control-treatment bi-layer graph by cells' expression similarities
+## 1. Construct a control-treatment bi-layer graph by cells' expression similarities
 In the control-treatment bi-layer graph, nodes represent single cells under different conditions and edges represent given-time or cross-time expression similarities. The given-time edge weights, connecting cells within the same condition, are calculated based on the feature space spanned by the heterogeneous cells in the given time (PCA in data_ctrl or data_treat), while the cross-time weights for cells across different conditions are derived from their shared feature space (PCA in data_comb).
 
 ``` Python
 # The `edge_weight_comb` represent the cross-time weights, while the `edge_weight_ctrl` and `edge_weight_ctrl` represent the given-time weights for control and treated conditions, respectively. These weights are saved in the `resultPath`, structured with three columns: source node, target node, and weights.
 edge_weight_comb,edge_weight_ctrl,edge_weight_treat=scConGraph.calculateAffinity(scg_obj)
 ``` 
-## 3. Compute cells' embeddings based on the bi-layer expression similarity graph
+## 2. Compute cells' embeddings based on the bi-layer expression similarity graph
 Constrain cells' first-order proximities in a given time and also their second-order cross-time context proximities by [LINE](https://github.com/tangjianpku/LINE.git).
 ``` Python
 scConGraph.ALINE(LINEpath)
 ``` 
-## 4. Cluster cells into different cell states and align them across time-points
+## 3. Cluster cells into different cell states and align them across time-points
 Perform clustering based on the contatenated embeddings of the first-order and second-order proximity embeddings.  
 To determine the alignment between cell populations under different conditions, two transition probability matrices (TPMs) are calculated based on the cell-cell expression similarity matrix. The “transition” TPM indicates “which state the cell populations under the control condition transition to”, while the “origin” TPM indicates “which state the cell populations under the treated condition originate from”. Low probabilities in the TPMs are considered noise and excluded, under the assumption that transitions between cell populations typically occur with relatively low costs.
 ``` Python
@@ -96,7 +96,7 @@ scConGraph.showHeatmap(align_pre,align_pos)
   <img width="800"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/287c0300-6ea4-4557-812f-4861001452c6">
 </p>
 
-## 5. Downstream analysis
+## 4. Downstream analysis
 Use silhouette score to evaluate the clustering performance of extracting features from both single and shared spaces. This method helps identify cell populations that share both similar “given-time contents” and “cross-time contexts”.
 ``` Python
 scConGraph.showScore(scg_obj, 'silhouette_score')
