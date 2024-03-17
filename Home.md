@@ -139,7 +139,7 @@ Identify drug response types
 table=scConGraph.drugresponse(scg_obj,np.array(edge_weight_comb), TGI = 0.3963)
 ``` 
 
-Flow | Sample | Source (Control) | Target (Treated) | Probability of Flow in Control Cluster | Probability of Flow in Gemcitabine-treated Cluster | Percent of Flow in Control Sample | Percent of Flow in Gemcitabine-treated Sample | STC | RAC_score | AAC_score | Drug Response Type
+Flow | Sample | Source (Control) | Target (Treated) | Probability of Flow in Control Cluster | Probability of Flow in Treated Cluster | Percent of Flow in Control Sample | Percent of Flow in Treated Sample | STC | RAC_score | AAC_score | Drug Response Type
 -- | -- | -- | -- | -- | -- | -- | -- | -- | -- | -- | --
 P3:   C0->G0 | P3 | P3_C0 | P3_G0 | 0.785795815 | 0.793429853 | 0.401268231 | 0.449061854 | 8.53E-05 | 1.1191064 | 0.67560455 | Relatively Intrinsic Resistance
 P3: C0->G1 | P3 | P3_C0 | P3_G1 | 0.214204185 | 0.180652632 | 0.109383803 | 0.045290858 | 0.488587 | 0.4140545 | 0.24996471 | Acquired Resistance
