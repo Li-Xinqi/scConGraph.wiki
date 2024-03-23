@@ -123,31 +123,3 @@ scConGraph.sankey(scg_obj,np.array(edge_weight_comb))
 <p align="center">
   <img width="200"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/7880f9dc-1aad-48f3-a16a-bc6c13129013">
 </p>
-
-Integrate the overall drug response index TGI% (Tumor growth Inhibition).
-``` Python
-TGI = 0.3963
-scConGraph.sankey(scg_obj,np.array(edge_weight_comb), TGI = 0.3963, Option = "Overall")
-``` 
-<p align="center">
-  <img width="200"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/fe342c6d-a43d-4ad3-ae84-7f5cf2dc139a">
-</p>
-
-Identify drug response types
-
-``` Python
-table=scConGraph.drugresponse(scg_obj,np.array(edge_weight_comb), TGI = 0.3963)
-``` 
-
-Flow | Sample | Source (Control) | Target (Treated) | Probability of Flow in Control Cluster | Probability of Flow in Treated Cluster | Percent of Flow in Control Sample | Percent of Flow in Treated Sample | STC | RAC_score | AAC_score | Drug Response Type
--- | -- | -- | -- | -- | -- | -- | -- | -- | -- | -- | --
-P3:   C0->G0 | P3 | P3_C0 | P3_G0 | 0.785795815 | 0.793429853 | 0.401268231 | 0.449061854 | 8.53E-05 | 1.1191064 | 0.67560455 | Relatively Intrinsic Resistance
-P3: C0->G1 | P3 | P3_C0 | P3_G1 | 0.214204185 | 0.180652632 | 0.109383803 | 0.045290858 | 0.488587 | 0.4140545 | 0.24996471 | Acquired Resistance
-P3: C1->G0 | P3 | P3_C1 | P3_G0 | 0.142654841 | 0.095446934 | 0.036653729 | 0.054020626 | 0.519251 | 1.4738098 | 0.88973898 | Acquired Resistance
-P3: C1->G1 | P3 | P3_C1 | P3_G1 | 0.857345159 | 0.477802028 | 0.220286232 | 0.119788256 | 0.002722 | 0.5437846 | 0.32828275 | Sensitivity
-P3: C2->G1 | P3 | P3_C2 | P3_G1 | 0.195651187 | 0.090584351 | 0.027661465 | 0.02271012 | 0.583389 | 0.8210021 | 0.49563894 | Acquired Resistance
-P3: C2->G2 | P3 | P3_C2 | P3_G2 | 0.804348813 | 1 | 0.113720071 | 0.155042413 | 0.005867 | 1.3633689 | 0.82306583 | Relatively Intrinsic Resistance
-P3: C3->G0 | P3 | P3_C3 | P3_G0 | 0.13002599 | 0.111123213 | 0.011835807 | 0.062893015 | 0.710154 | 5.313792 | 3.20793625 | Acquired Resistance
-P3: C3->G1 | P3 | P3_C3 | P3_G1 | 0.341935758 | 0.25096099 | 0.031125205 | 0.062917647 | 0.498738 | 2.0214372 | 1.22034165 | Acquired Resistance
-P3: C3->G3 | P3 | P3_C3 | P3_G3 | 0.528038252 | 1 | 0.048065457 | 0.028275212 | 0.017162 | 0.5882647 | 0.3551354 | Sensitivity
-
