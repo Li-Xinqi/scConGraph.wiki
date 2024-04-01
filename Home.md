@@ -24,7 +24,7 @@ pre_name = 'Ctrl' # control
 pos_name = 'Gemc' # gemcitabine-treated
 dataPath = "./data/"
 resultPath = "./results/" + runLabel
-LINEpath = './LINE/linux/line '
+LINEpath = './LINE/linux/line'
 
 if not os.path.exists(resultPath):
     os.makedirs(resultPath)
@@ -40,13 +40,13 @@ The steps of preprocess, quality control, normalization, feature selection (high
 The cell annotation information adata.obs should contain a column (input as parameter key in the function createscConGraphObj) to indicate the time point or condition information. 
 
 ``` Python
-scg_obj = scConGraph.createScConGraphObj(
+scg_obj = createScConGraphObj(
     sc_obj_comb = adata, 
-    run_label = runLabel, 
-    key = 'Conditions', 
-    pre_name = pre_name, pos_name = pos_name, 
+    key = 'conditions', 
+    ctrl_name = ctrl_name, treat_name = treat_name, 
     cls_prefixes = ['Ctrl', 'Gemc'],   # The prefixes of the cluster labels at control and treated conditions.
-    savePath = resultPath
+    runLabel = runLabel, 
+    resultPath = resultPath
 )
 # View combined samples, control samples, and treated samples as three scanpy objects in the scConGraph object.
 print(scg_obj.data_comb)
@@ -56,21 +56,23 @@ print(scg_obj.data_treat)
 Perform principal component analysis (PCA), clustering, and UMAP visualization on these three objects. The clustering and UMAP results for combined and single samples will be used for evaluating the effectiveness of scConGraph. 
 ``` Python
 # Use 40 principal components by default.
-scConGraph.proProcess(scg_obj)
-cls_resolutions = 0.5
-scConGraph.runClustering(scg_obj,cls_resolutions)
+scConGraph.preProcess(scg_obj)
+res_comb = 0.4
+res_ctrl = 0.45
+res_treat = 0.45
+scConGraph.runClustering(scg_obj, resolution_comb = res_comb, resolution_ctrl = res_ctrl, resolution_treat = res_treat)
 ```
 ## 1. Construct a control-treatment bi-layer graph by cells' expression similarities
 In the control-treatment bi-layer graph, nodes represent single cells under different conditions and edges represent given-time or cross-time expression similarities. The given-time edge weights, connecting cells within the same condition, are calculated based on the feature space spanned by the heterogeneous cells in the given time (PCA in data_ctrl or data_treat), while the cross-time weights for cells across different conditions are derived from their shared feature space (PCA in data_comb).
 
 ``` Python
 # The `edge_weight_comb` represent the cross-time weights, while the `edge_weight_ctrl` and `edge_weight_ctrl` represent the given-time weights for control and treated conditions, respectively. These weights are saved in the `resultPath`, structured with three columns: source node, target node, and weights.
-edge_weight_comb,edge_weight_ctrl,edge_weight_treat=scConGraph.calculateAffinity(scg_obj)
+edge_weight_comb = scConGraph.calculateAffinity(scg_obj)
 ``` 
 ## 2. Compute cells' embeddings based on the bi-layer expression similarity graph
 Constrain cells' first-order proximities in a given time and also their second-order cross-time context proximities by [LINE](https://github.com/tangjianpku/LINE.git).
 ``` Python
-scConGraph.ALINE(LINEpath)
+scConGraph.runEmbedding(scg_obj, path = LINE_Path)
 ``` 
 ## 3. Cluster cells into different cell states and align them across time-points
 Perform clustering based on the contatenated embeddings of the first-order and second-order proximity embeddings.  
@@ -78,8 +80,8 @@ To determine the alignment between cell populations under different conditions, 
 ``` Python
 # The `size_1ord` and `size_2ord` represent the dimensions of the first-order and second-order proximity embeddings, respectively.  
 # The `res` is the resolution of clustering.
-scConGraph.ConGraphCluster(scg_obj, size_1ord=100, size_2ord=100, res = 0.3)
-align_pre,align_pos=scConGraph.cls2cls(scg_obj,np.array(edge_weight_comb))
+scConGraph.scConGraphCluster(scg_obj,   resolution_ctrl = 0.35, resolution_treat = 0.35)
+transition_TPM, origin_TPM=scConGraph.Alignment(scg_obj, np.array(edge_weight_comb))
 ``` 
 ``` Python
 scConGraph.showUMAP(scg_obj)
@@ -89,7 +91,7 @@ scConGraph.showUMAP(scg_obj)
 </p>
 
 ``` Python
-scConGraph.showHeatmap(align_pre,align_pos)
+scConGraph.showHeatmap(scg_obj)
 ```
 
 <p align="center">
@@ -99,7 +101,7 @@ scConGraph.showHeatmap(align_pre,align_pos)
 ## 4. Downstream analysis
 Use silhouette score to evaluate the clustering performance of extracting features from both single and shared spaces. This method helps identify cell populations that share both similar “given-time contents” and “cross-time contexts”.
 ``` Python
-scConGraph.showScore(scg_obj, 'silhouette_score')
+score_df_ctrl, score_df_treat = scConGraph.evaluateClustering(scg_obj, score_type = 'silhouette_score')
 ``` 
 <p align="center">
   <img width="800"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/bfdb294f-6dbd-4027-b021-9eaa87a76b60">
@@ -108,7 +110,7 @@ scConGraph.showScore(scg_obj, 'silhouette_score')
 The cluster-level plot visualizes the relative similarities in gene expressions among different cell populations.
 
 ``` Python
-scConGraph.clusterlevel(scg_obj)
+scConGraph.showClusterGraph(scg_obj)
 ``` 
 
 <p align="center">
@@ -117,7 +119,7 @@ scConGraph.clusterlevel(scg_obj)
 
 The alluvial diagram represents the alignment between control and treated cell populations.
 ``` Python
-scConGraph.sankey(scg_obj,np.array(edge_weight_comb))
+scConGraph.sankey(scg_obj, DrugResponseInfo)
 ``` 
 
 <p align="center">
