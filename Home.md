@@ -1,120 +1,408 @@
 # scConGraph
-scConGraph is a scalable cross-time Context Graph model for reconstructing tumor cell dynamic responses from paired perturbed or time-seiries single-cell transcriptomics. 
+scConGraph is a scalable cross-time Context Graph model for reconstructing tumor cell dynamic responses from paired perturbation or time-seiries single-cell transcriptomics. 
 
-<p align="center">
-  <img width="800"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/bf948041-ed83-4df8-b487-ebe81c6e9a43">
+**Input**: Paired scRNA-seq samples with condition labels.
+
+**Output**: Cell clusters within each condition and their alignment across conditions (“flows”).
+
+<p align="left">
+  <img width="800"  src="images/flowchart.jpg">
 </p>
 
-In this tutorial, we will show the `scConGraph` framework using two scRNA-seq samples from paired control and gemcitabine-treated PDAC PDXs (P3 samples in the article). 
+In this tutorial, we will show the `scConGraph` framework using two scRNA-seq samples from paired control and gemcitabine-treated PDXs derived from a PDAC patient (P1 in the article). 
 
-## Prepare
-Firstly, we set the following basic information: 
-* `run_label`: The name of dataset. 
-* `ctrl_name`: The name of the control scRNA-seq data. 
-* `treat_name`: The name of the treated scRNA-seq data. 
-* `resultPath`: A path to save the analysis results. 
-* `LINE_Path`: The path of LINE toolkit in LINUX version (installed from [LINE](https://github.com/tangjianpku/LINE/tree/master/linux)) . 
+## 0. Prepare
+The **input data** for `scConGraph` is a **combined Scanpy object** (`AnnData`) that includes paired scRNA-seq samples from two different conditions or time points, with labels indicating their respective conditions. 
+
+* Before using `scConGraph`, the dataset is expected to be preprocessed, including cell and gene quality control. For preprocessing steps, please refer to the [Scanpy tutorial](https://scanpy.readthedocs.io/en/stable/tutorials/basics/clustering.html). 
+
+* The cell annotation information stored in `adata.obs` should contain a column specifying the **condition** of each cell. 
+
+As an example, we consider a merged dataset containing control ("Ctrl") and gemcitabine-treated ("Gemc") samples from P1. The data structure is as follows:  
+
 ``` Python
+import scanpy as sc
+from collections import Counter
+# read the combined scanpy object
+dataPath = "./P1/"
+adata = sc.read(dataPath + 'P1_preprocessed.h5ad')
+print(adata)
+# Output:
+# AnnData object with n_obs × n_vars = 13919 × 16722
+#     obs: 'conditions', 'patient', 'nCount_RNA', 'nFeature_RNA', 'percent_diss', 'percent_mito', 'percent_ribo'
+```
+
+Check the conditions:
+```Python
+print(Counter(adata.obs['conditions']))
+# Output:
+# Counter({'Ctrl': 8086, 'Gemc': 5833})
+```
+
+## 1. Create an scConGraph object
+### 1.1 Initialize the Environment  
+Firstly, we define the following key parameters required for the `scConGraph` analysis: 
+* `run_label`: The dataset name. 
+* `condition_col`: The column name in `adata.obs` that specifies the experimental conditions. 
+* `ctrl_name`: The label in `adata.obs[condition_col]` that represents the **control condition** (or the first time point in a time-series dataset).  
+* `treat_name`: The label in `adata.obs[condition_col]` that represents the **treated condition** (or the subsequent time point).  
+* `resultPath`: The directory path where analysis results will be saved.  
+* `LINE_Path`: The path to the LINE toolkit (LINUX version), implemented in C++, which can be installed from [LINE](https://github.com/tangjianpku/LINE/tree/master/linux). 
+
+``` Python
+import scConGraph as scg
 import os
 import scanpy as sc
-import scConGraph
+import numpy as np
+import matplotlib.pyplot as plt
+import pandas as pd
 
+# Define parameters
 runLabel = "P1"   
+condition_col = 'conditions'
 ctrl_name= 'Ctrl' # control
 treat_name = 'Gemc' # gemcitabine-treated
 resultPath = "./results/" + runLabel + "/"
 LINE_Path = './LINE/linux/line'
 
+# Create the results directory if it does not exist
 if not os.path.exists(resultPath):
     os.makedirs(resultPath)
 ```
+**Note:** 
+If you prefer not to install `scConGraph`， you can alternatively download the script directly from the GitHub repository: [scConGraph/scConGraph.py](https://github.com/Li-Xinqi/scConGraph/blob/main/scConGraph/scConGraph.py).
 
-## 0. Create a scConGraph object
-
-The input data of `scConGraph` is a combined scanpy object (adata), containing the scRNA-seq data of both control and treated conditions. 
-scConGraph object 
-
-The steps of preprocess, quality control, normalization and log-transformation should be perfromed in advance. 
-
-The cell annotation information adata.obs should contain a column (input as parameter key in the function createscConGraphObj) to indicate the time point or condition information. 
-
+Then, manually import the module as follows:
+```Python
+import sys
+sys.path.append('/github/scConGraph-main/scConGraph/')
+import scConGraph as scg
+```
+### 1.2  Create an scConGraph object
+Next, we initialize an `scConGraph` object (`scg_obj`) using the `createScConGraphObj` function:
 ``` Python
-scg_obj = createScConGraphObj(
+# If normalization has not been performed, apply the following preprocessing steps:
+sc.pp.normalize_total(adata) # Normalize total counts 
+sc.pp.log1p(adata) # Logarithmize the data
+
+# Create the scConGraph object
+scg_obj = scg.createScConGraphObj(
     sc_obj_comb = adata, 
-    key = 'conditions', 
-    ctrl_name = ctrl_name, treat_name = treat_name, 
+    key = condition_col, 
+    ctrl_name = ctrl_name, 
+    treat_name = treat_name, 
     runLabel = runLabel, 
     resultPath = resultPath
 )
-# View combined samples, control samples, and treated samples as three scanpy objects in the scConGraph object.
-print(scg_obj.data_comb)
-print(scg_obj.data_ctrl)
-print(scg_obj.data_treat)
 ```
-Perform principal component analysis (PCA), clustering, and UMAP visualization on these three objects. The clustering and UMAP results for combined and single samples will be used for evaluating the effectiveness of scConGraph. 
-``` Python
-# Use 40 principal components by default.
+**scConGraph Object Structure**: The `scg_obj` contains the following attributes:
+* Scanpy objects
+  * `scg_obj.data_comb`: Combined scRNA-seq dataset across conditions.
+  * `scg_obj.data_ctrl`, `scg_obj.data_treat`: Control and treated datasets, used for clustering and UMAP visualization.
+
+* Input basic information
+  * `scg_obj.key`: Condition column name, used to split `scg_obj.data_comb` into `scg_obj.data_ctrl` and `scg_obj.data_treat`.
+  * `scg_obj.ctrl_name`, `scg_obj.treat_name`: Labels for control and treated conditions.
+  * `scg_obj.runLabel`: Dataset label.
+  * `scg_obj.resultPath`: Directory path for storing results.
+*  Alignment Matrices
+    * `scg_obj.transition_TPM`, `scg_obj.origin_TPM`: Transition probability matrices, storing alignment results.
+* Visualization Settings
+  * `scg_obj.ctrl_colors`, `scg_obj.treat_colors`: Default color lists for control and treated clusters (can be customized by the user).
+
+
+
+### 1.3 Preprocessing  
+
+We first perform principal component analysis (PCA) on the combined, control, and treated subobjects.  
+
+```python
 scg_obj.preProcess()
-res_comb = 0.4
-res_ctrl = 0.45
-res_treat = 0.45
-scg_obj.runClustering(resolution_comb = res_comb, resolution_ctrl = res_ctrl, resolution_treat = res_treat)
 ```
-## 1. Construct a control-treatment bi-layer graph by cells' expression similarities
-In the control-treatment bi-layer graph, nodes represent single cells under different conditions and edges represent given-time or cross-time expression similarities. The given-time edge weights, connecting cells within the same condition, are calculated based on the feature space spanned by the heterogeneous cells in the given time (PCA in data_ctrl or data_treat), while the cross-time weights for cells across different conditions are derived from their shared feature space (PCA in data_comb).
+### 1.4 Optional: Preparation for Evaluation
+
+We can perform Leiden clustering and UMAP visualization on all three subobjects to obtain clustering and visualization results under both the **single-sample** and **combined-sample** strategies. These results will later be used to compare `scConGraph` in the Section [6. Evaluation](#6-optional-evaluation-of-information-integration-ability).  
+- Single-sample strategy: Performing dimensionality reduction and clustering separately for each condition, which **captures cell heterogeneity within a single condition**. 
+- Combined-sample strategy: Performing dimensionality reduction and clustering on the combined dataset from both conditions, which **captures shared features across conditions**.
 
 ``` Python
-# The `edge_weight_comb` represent the cross-time weights, while the `edge_weight_ctrl` and `edge_weight_ctrl` represent the given-time weights for control and treated conditions, respectively. These weights are saved in the `resultPath`, structured with three columns: source node, target node, and weights.
+# Optional
+# Initially set clustering resolutions (these values can be adjusted later)
+res_comb = 0.3
+res_ctrl = 0.35
+res_treat = 0.5
+
+# Run clustering with the specified resolution values
+scg_obj.runClustering(resolution_comb = res_comb, resolution_ctrl = res_ctrl, resolution_treat = res_treat)
+
+# Save a copy of the object to facilitate later adjustments of the resolution parameter 
+# for comparison with the clustering results from scConGraph
+scg_obj_copy = scg_obj.copy()
+```
+The following clustering results and their corresponding UMAP visualizations are displayed under both the single-sample and combined-sample strategies:
+
+``` Python
+scg_obj.showUMAP( UMAP = 'single_UMAP', Cluster = 'leiden_single')
+scg_obj.showUMAP( UMAP = 'comb_UMAP', Cluster = 'leiden_comb')
+```
+<p align="left">
+  <img width="500"  src="images/Single.png">
+</p>
+<p align="left">
+  <img width="500"  src="images/Comb.png">
+</p>
+
+
+## 2. Construct a control-treatment bi-layer graph by cells' expression similarities
+
+In the **control-treatment bi-layer graph**, **nodes** represent single cells under different conditions, while **edges** encode expression similarities either within the same condition (given-time edges) or across different conditions (cross-time edges).  
+
+### 2.1 Edge Weight Calculation  
+The edge weights are computed using an **α-decaying generalized Gaussian kernel**, which quantifies local affinities between cells:  
+<p align="center">
+  <img width="400"  src="images/formula1.png">
+</p>
+
+where:  
+- `x` and `y` represent the 50-dimensional principal components of the cells.  
+- `ε_k(x)` denotes the Euclidean distance from `x` to its respective `k`-th nearest neighbor. 
+- `α` controls the decay rate of the kernel.  
+- The 1/2 factor ensures symmetric local affinity.  
+
+The **given-time edge** weights, which connect cells within the same condition, are computed based on the feature space spanned by the heterogeneous cells in that condition (using PCA in `scg_obj.data_ctrl.obsm['X_pca']` or `scg_obj.data_treat.obsm['X_pca']`). 
+
+The **cross-time edge** weights, which link cells across different conditions, are derived from their shared feature space (using PCA in `scg_obj.data_comb.obsm['X_pca']`).  
+
+``` Python
+# Default parameters: alpha = [20, 50], k = 3
 edge_weight_comb = scg_obj.calculateAffinity()
 ``` 
-## 2. Compute cells' embeddings based on the bi-layer expression similarity graph
+#### **Output Files:** The function generates five `.txt` files stored in `resultPath`:
+#### (1) Affinity matrices files
+`P1_Comb_similarity_alpha20_raw.txt`  
+`P1_Comb_similarity_alpha50_raw.txt`
+
+These files store cell-cell affinity matrices between control and treated cells, computed with different `α` values (`alpha = [20, 50]`):  
+- Denser graph (`α=20`): used for learning cell embeddings, ensuring computational efficiency while accurately positioning cells.  
+- Sparser graph (`α=50`): used for cell alignment, ensuring that each control cell aligns with only a few treated cells and vice versa.  
+
+#### (2) Edge weight files
+`P1_Comb_edge_weight_alpha20_raw.txt` (cross-condition edges)  
+`P1_Ctrl_edge_weight_alpha20_raw.txt` (within-control edges)  
+`P1_Treat_edge_weight_alpha20_raw.txt` (within-treated edges)  
+
+Each row representing an edge in the file follows the format: `Node 1, Node 2, Edge Weight`
+
+### 2.2 Optional: Parameter Selection
+The default parameters (`alpha` and `k`) in `scg_obj.calculateAffinity()` have been tested on multiple datasets and confirmed to be effective. To assist users in further fine-tuning parameters for their own datasets, we provide an explanation of parameter effects and a function to visualize node degree distributions under different values of `alpha` and `k`.  
+
+#### (1) Effect of parameters:
+- `α`: Controls the **rate of weight decay**.  
+- `ε`: Controls the **size of the local neighborhood**.  
+
+Smaller `α` and larger `ε` incorporate more global information, while larger `α` and smaller `ε` sharpen local neighborhood relationships, preventing over-smoothing and better capturing heterogeneity. To adaptively construct graph edges while avoiding extremely high or low node degrees, we introduce an adaptive neighborhood size `ε_k`, which replaces `ε` and uses the distance to the k-th nearest neighbor. A larger `k` yields a larger `ε_k`.
+
+<p align="left">
+  <img width="400"  src="images/parameter_selection.png">
+</p>
+
+#### (2) Visualizing node degree distributions under different parameters:
+``` Python
+scg_obj.plot_degree_distributions(
+    object_type='Ctrl', # Options: 'Ctrl', 'Treat', 'Comb'
+    alpha_list = [5, 10, 20, 30, 50], 
+    k_list = [2, 3, 5, 100],
+    threshold=1e-40,
+    bins=100,
+    figsize=(15, 13),
+    )
+```
+<p align="left">
+  <img width="400"  src="images/Parameter-selection-P1-Ctrl.png">
+</p>
+The “Median” in subplot titles represents the median node degree.
+
+## 3. Compute cells' embeddings based on the bi-layer graph
 Constrain cells' first-order proximities in a given time and also their second-order cross-time context proximities by [LINE](https://github.com/tangjianpku/LINE.git).
 ``` Python
-scg_obj.runEmbedding(path = LINE_Path)
+scg_obj.runEmbedding(path=LINE_Path, threads=10)  # `threads` specifies the number of parallel threads for LINE embedding computation
 ``` 
-## 3. Cluster cells into different cell states and align them across time-points
-Perform clustering based on the contatenated embeddings of the first-order and second-order proximity embeddings.  
-To determine the alignment between cell populations under different conditions, two transition probability matrices (TPMs) are calculated based on the cell-cell expression similarity matrix. The “transition” TPM indicates “which state the cell populations under the control condition transition to”, while the “origin” TPM indicates “which state the cell populations under the treated condition originate from”. Low probabilities in the TPMs are considered noise and excluded, under the assumption that transitions between cell populations typically occur with relatively low costs.
+By default, this function invokes `LINE` to execute three command lines, which generate embeddings based on:
+* First-order proximity constraints for control cells.
+* First-order proximity constraints for treated cells.
+* Second-order proximity constraints for control and treated cells in the control-treatment bipartite graph.
+
+**Note**: The following commands are automatically executed by `scg_obj.runEmbedding()` and do not need to be run manually.
+``` bash
+# Don't need to run.
+# First-order embeddings for control cells
+./LINE/linux/line -train ./results/P1_Ctrl_edge_weight_alpha20_raw.txt -output ./results/P1_Ctrl_1st_embeddings.txt -binary 0 -size 100 -order 1 -negative 5 -samples 500 -threads 10
+
+# First-order embeddings for treated cells
+./LINE/linux/line -train ./results/P1_Treat_edge_weight_alpha20_raw.txt -output ./results/P1_Treat_1st_embeddings.txt -binary 0 -size 100 -order 1 -negative 5 -samples 500 -threads 10
+
+# Second-order embeddings for control and treated cells
+./LINE/linux/line -train ./results/P1_Comb_edge_weight_alpha20_raw.txt -output ./results/P1_2nd_embeddings.txt -binary 0 -size 100 -order 2 -negative 5 -samples 500 -threads 10
+```
+#### **Output Files:**
+The function generates three cell embedding `.txt` files stored in `resultPath`. Each file follows the format:
+First row: Embedding dimensions (Cell number × 100).
+Subsequent rows: Embeddings for individual cells.
+
+`P1_Ctrl_1st_embeddings.txt`: Control cell embeddings (100 columns), computed by constraining first-order proximities within the control subgraph.<br>
+`P1_Treat_1st_embeddings.txt`  Treated cell embeddings (100 columns), computed by constraining first-order proximities within the treated subgraph.<br>
+`P1_2nd_embeddings.txt`： Control and treated cell embeddings (200 columns), computed by constraining second-order proximities in the control-treatment bipartite graph.
+
+The first-order and second-order proximity-based embeddings are then concatenated for control and treated cells, respectively. Each embedding has 100 dimensions, and after concatenation, the final embedding has 200 dimensions.
+
+## 4. Cluster cells into different cell states and align them across conditions
+### 4.1 Clustering
+The concatenated embeddings of the first-order and second-order proximity embeddings, stored in:  
+- `scg_obj.data_ctrl.obsm['SCG']` (control cells)  
+- `scg_obj.data_treat.obsm['SCG']` (treated cells)  
+Leiden clustering and UMAP visualization based on The concatenated embeddings is performed **separately** for control and treated cells. 
+
 ``` Python
-# The `size_1ord` and `size_2ord` represent the dimensions of the first-order and second-order proximity embeddings, respectively.  
-# The `res` is the resolution of clustering.
+# `res` specifies the clustering resolution.
 scg_obj.scConGraphCluster(resolution_ctrl = 0.3, resolution_treat = 0.3)
-transition_TPM, origin_TPM = scg_obj.Alignment(np.array(edge_weight_comb), threshold_cell= 0.05, threshold_cls=0.05 )
 ``` 
+The results are stored in:  
+- Leiden clustering results: `scg_obj.data_ctrl.obs['SCG_cluster']` and `scg_obj.data_treat.obs['SCG_cluster']`.  
+- UMAP embeddings: `scg_obj.data_ctrl.obsm['SCG_UMAP']` and `scg_obj.data_treat.obsm['SCG_UMAP']`.
+
+To visualize the clustering results:
 ``` Python
 scg_obj.showUMAP()
 ``` 
-<p align="center">
-  <img width="800"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/d40414a2-1b3d-4890-ade1-dc2949718c71">
+<p align="left">
+  <img width="500"  src="images/SCG.png">
 </p>
 
+### 4.2 Alignment
+To determine the alignment between cell clusters across different conditions, we compute two **transition probability matrices (TPMs)** using the sparser cell-cell affinity matrix (`edge_weight_comb`):
+* "Transition" TPM (`scg_obj.transition_TPM`): indicates which states the cell clusters under the control condition transition to.
+* "Origin" TPM (`scg_obj.origin_TPM`): indicates which states the cell clusters under the treated condition originate from.
+
+To reduce noise, low-probability transitions are excluded based on the assumption that transitions between cell clusters typically occur with relatively low costs. The parameter `threshold_cls` sets a probability threshold: if the corresponding probabilities in both TPMs are below `threshold_cls`, they are set to 0, indicating no alignment between the respective control and treated clusters.
+``` Python
+transition_TPM, origin_TPM = scg_obj.Alignment(np.array(edge_weight_comb), threshold_cls=0.05)
+```
+To visualize the two TPMs:
 ``` Python
 scg_obj.showHeatmap()
 ```
+<p align="left">
+  <img width="500"  src="images/Heatmap_TPMs.png">
+</p>
+The row names represent control clusters, the column names represent treated clusters, and the values indicate the transition/origin probabilities.
 
+## 5. Downstream analysis
+### 5.1 Drug Response Infomation
+A pair of aligned control and treated cell clusters is referred to as a **flow**. For each flow, we quantitatively measure **changes in cell states and abundances**, recording the results in a **DataFrame** `DrugResponseInfo`. 
+
+The `DrugResponseInfo` includes the following columns:
+
+* `Flow`: represented as `Control cluster → Treated cluster`.
+* `Source`: the control cluster.
+* `Target`: the treated cluster.
+* `Probability of Flow in Control Cluster`: the probability of a control cluster transitioning to each treated cell state, corresponding to the probability in `transition_TPM`.
+
+* `Probability of Flow in Treated Cluster`: the probability of a treated cluster originating from each control cell state, corresponding to the probability in `origin_TPM`.
+
+* `Percent of Flow in Control Sample`: computed as `Probability of Flow in Control Cluster` multiplied by the proportion of the source cluster in the control sample.
+* `Percent of Flow in Treated Sample`: computed as `Probability of Flow in Treated Cluster` multiplied by the proportion of the target cluster in the treated sample.
+* `STC`: State Transition Cost, measuring changes in cell states.
+* `RAC`: Relative Abundance Change, measuring changes in relative abundances.
+* `AAC`: Absolute Abundance Change, measuring changes in absolute abundances.
+
+The calculation methods for `STC`, `RAC`, and `AAC` can be found in the overview diagram at the beginning of this tutorial.
+
+`Vol_Ratio`, used as an input, represents the ratio of the average tumor volume in the treated group to the control group at day 21 in the P1 PDX experiment:
 <p align="center">
-  <img width="800"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/287c0300-6ea4-4557-812f-4861001452c6">
+  <img width="100"  src="images/formula2.png">
 </p>
 
-## 4. Downstream analysis
-
-The cluster-level plot visualizes the relative similarities in gene expressions among different cell populations.
-
 ``` Python
-scg_obj.showClusterGraph()
-``` 
-
-<p align="center">
-  <img width="600"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/71cc7dba-d82a-4e71-a020-2cb8ac1f1574">
-</p>
-
-The alluvial diagram represents the alignment between control and treated cell populations.
-``` Python
+Vol_Ratio = 0.2609
 DrugResponseInfo = scg_obj.DrugResponse()
+DrugResponseInfo['AAC'] = Vol_Ratio * DrugResponseInfo['RAC'] 
+DrugResponseInfo
+``` 
+Output:
+<p align="left">
+  <img width="800"  src="images/DrugResponseTable.png">
+</p>
+
+### 5.2 Alluvial diagram
+Flows can be visually represented using an alluvial diagram, where:
+* The height of each rectangle reflects the proportion of the cell cluster in the sample.
+* The sizes of the flow’s start and end correspond to `Percent of Flow in Control Sample` and `Percent of Flow in Treated Sample`.
+* This diagram also serves as a visual representation of `RAC`, calculated as flow end size / flow start size.
+
+``` Python
 scg_obj.sankey(DrugResponseInfo)
 ``` 
 
-<p align="center">
-  <img width="200"  src="https://github.com/Li-Xinqi/scConGraph/assets/53567070/7880f9dc-1aad-48f3-a16a-bc6c13129013">
+<p align="left">
+  <img width="200"  src="images/alluvial1.png">
 </p>
 
+### 5.3 Overall response alluvial diagram
+Considering overall drug response, another alluvial diagram is generated, where:
+* The overall ratio of the treated group to the control group corresponds to `Vol_Ratio`.
+* The control group is set as a reference with a value of 1.
+* This diagram visually represents `AAC`, the changes in absolute abundance, calculated as flow end size/ flow start size.
+
+``` Python
+scg_obj.sankey_overall(DrugResponseInfo, Vol_Ratio= Vol_Ratio)
+``` 
+<p align="left">
+  <img width="200"  src="images/alluvial2.png">
+</p>
+
+### 5.4 Cluster-level graph
+The cluster-level graph provides insights into state transitions, where STC is measured as the shortest path distance between cell clusters.
+
+``` Python
+scg_obj.sankey_overall(DrugResponseInfo, Vol_Ratio= Vol_Ratio)
+``` 
+<p align="left">
+  <img width="400"  src="images/ClusterGraph.png">
+</p>
+
+## 6. Optional: Evaluation of information integration ability
+In [Section 1.4](#14-optional-preparation-for-evaluation), we computed clustering and UMAP visualizations using single-sample and combined-sample strategies.
+
+**To validate the effectiveness of scConGraph in integrating both within-condition expression heterogeneity and cross-condition contextual information**, we compared it with two strategies of single-sample and combined-sample strategies. These two approaches primarily capture cell heterogeneity within a single condition and shared features across conditions, respectively. Since they represent **two extreme cases**, we expect their clustering results to exhibit distinct patterns:
+* Generally, the Silhouette coefficient was higher for clustering results on their respective UMAP, where cells within a cluster are more tightly grouped and those in different clusters are more distantly separated. 
+* The Silhouette scores of scConGraph clustering fall between or close to those of single and combined clustering on single or combined UMAPs, validating its effectiveness in extracting both information.
+### Clustering evaluation using Silhouette score
+``` Python
+scg_obj.evaluateClustering()
+```
+<p align="left">
+  <img width="500"  src="images/Evaluation1.png">
+</p>
+
+### Clustering evaluation using Calinski-Harabasz score
+``` Python
+scg_obj.evaluateClustering(score_type='calinski_harabasz_score')
+```
+<p align="left">
+  <img width="500"  src="images/Evaluation2.png">
+</p>
+
+### Ensuring a fair comparison
+To ensure comparability, it is recommended to adjust the number of clusters obtained under single, combined, and scConGraph strategies to be similar.Referencing [Section 1.4](#14-optional-preparation-for-evaluation), this can be achieved by tuning the clustering resolutions of `res_comb`, `res_ctrl`, and `res_treat`. Once the resolutions are found, update the scConGraph object:
+``` Python
+scg_obj_copy.runClustering(resolution_comb = res_comb, resolution_ctrl = res_ctrl, resolution_treat = res_treat)
+
+# # Transfer clustering results to scg_obj
+scg_obj.data_ctrl.obs['leiden_single'] = scg_obj_copy.data_ctrl.obs['leiden_single'].copy()
+scg_obj.data_ctrl.obs['leiden_comb'] = scg_obj_copy.data_ctrl.obs['leiden_comb'].copy()
+
+scg_obj.data_treat.obs['leiden_single'] = scg_obj_copy.data_treat.obs['leiden_single'].copy()
+scg_obj.data_treat.obs['leiden_comb'] = scg_obj_copy.data_treat.obs['leiden_comb'].copy()
+```
+**Note**:
+This step is necessary because the neighbor graph in scanpy object (`obsp: 'connectivities', 'distances'`) used for clustering and UMAP has already been reconstructed based on scConGraph embeddings.
