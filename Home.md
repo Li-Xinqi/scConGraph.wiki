@@ -11,7 +11,11 @@ scConGraph is a scalable cross-time Context Graph model for reconstructing tumor
 
 In this tutorial, we will show the `scConGraph` framework using two scRNA-seq samples from paired control and gemcitabine-treated PDXs derived from a PDAC patient (P1 in the article). 
 
+It is recommended to run this tutorial in Jupyter Notebook for better visualization and interactive exploration.
+
+
 ## 0. Prepare
+
 The **input data** for `scConGraph` is a **combined Scanpy object** (`AnnData`) that includes paired scRNA-seq samples from two different conditions or time points, with labels indicating their respective conditions. 
 
 * Before using `scConGraph`, the dataset is expected to be preprocessed, including cell and gene quality control. For preprocessing steps, please refer to the [Scanpy tutorial](https://scanpy.readthedocs.io/en/stable/tutorials/basics/clustering.html). 
@@ -177,8 +181,12 @@ The **cross-time edge** weights, which link cells across different conditions, a
 # Default parameters: alpha = [20, 50], k = 3
 edge_weight_comb = scg_obj.calculateAffinity()
 ``` 
-#### **Output Files:** The function generates five `.txt` files stored in `resultPath`:
-#### (1) Affinity matrices files
+**Output Files:**
+
+The function generates five `.txt` files stored in `resultPath`:
+
+**(1) Affinity matrices files**
+
 `P1_Comb_similarity_alpha20_raw.txt`  
 `P1_Comb_similarity_alpha50_raw.txt`
 
@@ -186,7 +194,8 @@ These files store cell-cell affinity matrices between control and treated cells,
 - Denser graph (`α=20`): used for learning cell embeddings, ensuring computational efficiency while accurately positioning cells.  
 - Sparser graph (`α=50`): used for cell alignment, ensuring that each control cell aligns with only a few treated cells and vice versa.  
 
-#### (2) Edge weight files
+**(2) Edge weight files**
+
 `P1_Comb_edge_weight_alpha20_raw.txt` (cross-condition edges)  
 `P1_Ctrl_edge_weight_alpha20_raw.txt` (within-control edges)  
 `P1_Treat_edge_weight_alpha20_raw.txt` (within-treated edges)  
@@ -196,7 +205,8 @@ Each row representing an edge in the file follows the format: `Node 1, Node 2, E
 ### 2.2 Optional: Parameter Selection
 The default parameters (`alpha` and `k`) in `scg_obj.calculateAffinity()` have been tested on multiple datasets and confirmed to be effective. To assist users in further fine-tuning parameters for their own datasets, we provide an explanation of parameter effects and a function to visualize node degree distributions under different values of `alpha` and `k`.  
 
-#### (1) Effect of parameters:
+**(1) Effect of parameters** 
+
 - `α`: Controls the **rate of weight decay**.  
 - `ε`: Controls the **size of the local neighborhood**.  
 
@@ -206,7 +216,8 @@ Smaller `α` and larger `ε` incorporate more global information, while larger `
   <img width="400"  src="images/parameter_selection.png">
 </p>
 
-#### (2) Visualizing node degree distributions under different parameters:
+**(2) Visualizing node degree distributions under different parameters**
+
 ``` Python
 scg_obj.plot_degree_distributions(
     object_type='Ctrl', # Options: 'Ctrl', 'Treat', 'Comb'
@@ -244,7 +255,8 @@ By default, this function invokes `LINE` to execute three command lines, which g
 # Second-order embeddings for control and treated cells
 ./LINE/linux/line -train ./results/P1_Comb_edge_weight_alpha20_raw.txt -output ./results/P1_2nd_embeddings.txt -binary 0 -size 100 -order 2 -negative 5 -samples 500 -threads 10
 ```
-#### **Output Files:**
+**Output Files**
+
 The function generates three cell embedding `.txt` files stored in `resultPath`. Each file follows the format:
 First row: Embedding dimensions (Cell number × 100).
 Subsequent rows: Embeddings for individual cells.
@@ -313,9 +325,23 @@ The `DrugResponseInfo` includes the following columns:
 * `Percent of Flow in Treated Sample`: computed as `Probability of Flow in Treated Cluster` multiplied by the proportion of the target cluster in the treated sample.
 * `STC`: State Transition Cost, measuring changes in cell states.
 * `RAC`: Relative Abundance Change, measuring changes in relative abundances.
-* `AAC`: Absolute Abundance Change, measuring changes in absolute abundances.
+* `AAC`: Absolute Abundance Change, measuring changes in absolute abundances. (**Optional**: This metric is only computed if tumor burden data (e.g., volume or weight) for both the control and treated groups is available).
+* `Drug Response`: classify each flow into four or three drug response types.
 
-The calculation methods for `STC`, `RAC`, and `AAC` can be found in the overview diagram at the beginning of this tutorial.
+The calculation methods for `STC`, `RAC`, and `AAC`, as well as the criteria for drug response classification, can be found in the overview diagram at the beginning of this tutorial.
+
+**Calculating `DrugResponseInfo`**
+``` Python
+DrugResponseInfo = scg_obj.DrugResponse()
+
+# Display the DrugResponseInfo DataFrame
+DrugResponseInfo
+``` 
+<p align="center">
+  <img width="800"  src="images/DrugResponseTable_initial.png">
+</p>
+
+**Calculating AAC**
 
 `Vol_Ratio`, used as an input, represents the ratio of the average tumor volume in the treated group to the control group at day 21 in the P1 PDX experiment:
 <p align="center">
@@ -324,14 +350,54 @@ The calculation methods for `STC`, `RAC`, and `AAC` can be found in the overview
 
 ``` Python
 Vol_Ratio = 0.2609
-DrugResponseInfo = scg_obj.DrugResponse()
 DrugResponseInfo['AAC'] = Vol_Ratio * DrugResponseInfo['RAC'] 
-DrugResponseInfo
 ``` 
-Output:
+
+**Drug Response Type Identification**
+
+By applying thresholds for `STC`, `RAC`, and `AAC`, a new column "**Drug Response**" is added to classify each flow into one of the following categories:
+
+If `AAC` is available:
+* Acquired resistance
+* Absolutely intrinsic resistance (AIR)
+* Relatively intrinsic resistance (RIR)
+* Sensitivity
+
+If `AAC` is not available:
+* Acquired resistance
+* Intrinsic resistance
+* Sensitivity
+
+``` Python
+def assignFlowType(DrugResponse, thre_abundance=0.9, thre_STC=0.2544, Vol_Ratio=True):
+    if Vol_Ratio:
+        if DrugResponse["STC"] >= thre_STC:
+            return "Acquired resistance"
+        elif DrugResponse["AAC"] >= thre_abundance:
+            return "Absolutely intrinsic resistance"
+        elif DrugResponse["RAC"] >= thre_abundance:
+            return "Relatively intrinsic resistance"
+        else:
+            return "Sensitivity"
+    else:
+        if DrugResponse["STC"] >= thre_STC:
+            return "Acquired resistance"
+        elif DrugResponse["RAC"] >= thre_abundance:
+            return "Intrinsic resistance"
+        else:
+            return "Sensitivity"
+
+# Add the "Flow_Type" column to DrugResponseInfo DataFrame
+# The threshold for STC (thre_STC) should be determined based on the dataset
+DrugResponseInfo["Drug Response"] = DrugResponseInfo.apply(lambda row: assignFlowType(row, thre_STC=0.2544, Vol_Ratio=True), axis=1)
+
+# Display the DrugResponseInfo DataFrame
+DrugResponseInfo
+```
 <p align="left">
   <img width="800"  src="images/DrugResponseTable.png">
 </p>
+
 
 ### 5.2 Alluvial diagram
 Flows can be visually represented using an alluvial diagram, where:
@@ -348,6 +414,8 @@ scg_obj.sankey(DrugResponseInfo)
 </p>
 
 ### 5.3 Overall response alluvial diagram
+**Optional**: This alluvial diagram is generated only if `Vol_Ratio` is provided.
+
 Considering overall drug response, another alluvial diagram is generated, where:
 * The overall ratio of the treated group to the control group corresponds to `Vol_Ratio`.
 * The control group is set as a reference with a value of 1.
@@ -364,7 +432,7 @@ scg_obj.sankey_overall(DrugResponseInfo, Vol_Ratio= Vol_Ratio)
 The cluster-level graph provides insights into state transitions, where STC is measured as the shortest path distance between cell clusters.
 
 ``` Python
-scg_obj.sankey_overall(DrugResponseInfo, Vol_Ratio= Vol_Ratio)
+scg_obj.showClusterGraph()
 ``` 
 <p align="left">
   <img width="400"  src="images/ClusterGraph.png">
@@ -406,3 +474,20 @@ scg_obj.data_treat.obs['leiden_comb'] = scg_obj_copy.data_treat.obs['leiden_comb
 ```
 **Note**:
 This step is necessary because the neighbor graph in scanpy object (`obsp: 'connectivities', 'distances'`) used for clustering and UMAP has already been reconstructed based on scConGraph embeddings.
+
+## 7. Save results
+To save the **scConGraph object** and **DrugResponseInfo DataFrame**, use the following commands:
+
+``` Python
+import pickle
+with open(resultPath + '/scConGraph_obj.pkl', 'wb') as f:
+    pickle.dump(scg_obj, f)
+
+DrugResponseInfo.to_csv(resultPath + "/DrugResponseInfo.csv", index=False)
+```
+To reload the scConGraph object, use:
+``` Python
+import pickle
+with open(resultPath +  '/scConGraph_obj.pkl', 'rb') as f:
+    scg_obj = pickle.load(f)
+```
