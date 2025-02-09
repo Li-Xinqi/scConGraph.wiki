@@ -461,7 +461,7 @@ scg_obj.evaluateClustering(score_type='calinski_harabasz_score')
 </p>
 
 ### Ensuring a fair comparison
-To ensure comparability, it is recommended to adjust the number of clusters obtained under single, combined, and scConGraph strategies to be similar.Referencing [Section 1.4](#14-optional-preparation-for-evaluation), this can be achieved by tuning the clustering resolutions of `res_comb`, `res_ctrl`, and `res_treat`. Once the resolutions are found, update the scConGraph object:
+To ensure comparability, it is recommended to adjust the number of clusters obtained under single, combined, and scConGraph strategies to be similar. Referencing [Section 1.4](#14-optional-preparation-for-evaluation), this can be achieved by tuning the clustering resolutions of `res_comb`, `res_ctrl`, and `res_treat`. Once the resolutions are selected, update the scConGraph object:
 ``` Python
 scg_obj_copy.runClustering(resolution_comb = res_comb, resolution_ctrl = res_ctrl, resolution_treat = res_treat)
 
@@ -491,3 +491,118 @@ import pickle
 with open(resultPath +  '/scConGraph_obj.pkl', 'rb') as f:
     scg_obj = pickle.load(f)
 ```
+
+## 8. Applications
+In addition to the six pairs of PDAC samples analyzed in the study, we further applied the algorithm to **other cancer types** and tested it on **tumor microenvironment data under chemotherapy**.
+### 8.1 Application to Other Tumor Samples
+#### 8.1.1 Glioblastoma PDXs under control and chemoradiotherapy conditions
+The data were obtained from the following study:
+
+Qazi, M.A. et al. Characterization of the minimal residual disease state reveals distinct evolutionary trajectories of human glioblastoma. Cell Reports 40 (2022).
+
+``` Python
+import pickle
+resultPath = "./results/GSE195682_GBM_PDX_chemo_MBT06/"
+
+with open(resultPath +  '/scConGraph_obj_final.pkl', 'rb') as f:
+    scg_obj = pickle.load(f)
+
+scg_obj.showUMAP()
+scg_obj.showHeatmap()
+
+plt.rcParams['figure.dpi'] = 300
+DrugResponseInfo = scg_obj.DrugResponse()
+scg_obj.sankey(DrugResponseInfo)
+```
+
+<p align="left">
+  <img width="500"  src="images/GBM_SCG.png">
+</p>
+
+<p align="left">
+  <img width="500"  src="images/GBM_Heatmap_TPMs.png">
+</p>
+
+<p align="left">
+  <img width="100"  src="images/GBM_alluvial1.png">
+</p>
+
+``` Python
+scg_obj.evaluateClustering(score_type='silhouette_score')
+scg_obj.evaluateClustering(score_type='calinski_harabasz_score')
+```
+<p align="left">
+  <img width="500"  src="images/GBM_Evaluation1.png">
+</p>
+<p align="left">
+  <img width="500"  src="images/GBM_Evaluation2.png">
+</p>
+
+#### 8.1.2 High-grade serous ovarian cancer tissue samples before and after chemotherapy
+The data were obtained from the following study:
+
+Zhang, K. et al. Longitudinal single-cell RNA-seq analysis reveals stress-promoted chemoresistance in metastatic ovarian cancer. Science Advances 8, eabm1831 (2022).
+
+``` Python
+import pickle
+resultPath = "./results/GSE165897_EOC733_tumor/"
+
+with open(resultPath +  '/scConGraph_obj_final.pkl', 'rb') as f:
+    scg_obj = pickle.load(f)
+
+scg_obj.showUMAP()
+scg_obj.showHeatmap()
+
+plt.rcParams['figure.dpi'] = 300
+DrugResponseInfo = scg_obj.DrugResponse()
+scg_obj.sankey(DrugResponseInfo)
+```
+
+<p align="left">
+  <img width="500"  src="images/HGSOC_SCG.png">
+</p>
+
+<p align="left">
+  <img width="500"  src="images/HGSOC_Heatmap_TPMs.png">
+</p>
+
+<p align="left">
+  <img width="100"  src="images/HGSOC_alluvial1.png">
+</p>
+
+``` Python
+scg_obj.evaluateClustering(score_type='silhouette_score')
+scg_obj.evaluateClustering(score_type='calinski_harabasz_score')
+```
+<p align="left">
+  <img width="500"  src="images/HGSOC_Evaluation1.png">
+</p>
+<p align="left">
+  <img width="500"  src="images/HGSOC_Evaluation2.png">
+</p>
+
+### 8.2 Application to Tumor Microenvironment
+To demonstrate scConGraph's utility for studying tumor microenvironment (TME) dynamics under therapy, we analyzed paired scRNA-seq samples of TME cells from a colorectal cancer patient collected before and during immunotherapy. The data were obtained from the following study:
+
+Chen, Y. et al. Spatiotemporal single-cell analysis decodes cellular dynamics underlying different responses to immunotherapy in colorectal cancer. Cancer Cell 42, 1268-1285.e1267 (2024).
+
+
+
+``` Python
+import pickle
+resultPath = "./results/GSE236581_CRC_TME/"
+
+with open(resultPath +  '/scConGraph_obj_final.pkl', 'rb') as f:
+    scg_obj = pickle.load(f)
+
+scg_obj.showHeatmap()
+```
+<p align="left">
+  <img width="500"  src="images/TME_Heatmap_TPMs.png">
+</p>
+
+scConGraph effectively aligned TME cells and qualified their state and abundance changes under treatment, providing valuable insights into TME dynamics.
+
+<p align="left">
+  <img width="800"  src="images/TME_test.jpg">
+</p>
