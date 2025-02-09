@@ -60,6 +60,7 @@ import scanpy as sc
 import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
+import copy
 
 # Define parameters
 runLabel = "P1"   
@@ -74,7 +75,7 @@ if not os.path.exists(resultPath):
     os.makedirs(resultPath)
 ```
 **Note:** 
-If you prefer not to install `scConGraph`， you can alternatively download the script directly from the GitHub repository: [scConGraph/scConGraph.py](https://github.com/Li-Xinqi/scConGraph/blob/main/scConGraph/scConGraph.py).
+If you prefer not to install `scConGraph` by pypi， you can alternatively download the script directly from the GitHub repository: [scConGraph/scConGraph.py](https://github.com/Li-Xinqi/scConGraph/blob/main/scConGraph/scConGraph.py).
 
 Then, manually import the module as follows:
 ```Python
@@ -118,7 +119,7 @@ scg_obj = scg.createScConGraphObj(
 
 ### 1.3 Preprocessing  
 
-We first perform principal component analysis (PCA) on the combined, control, and treated subobjects.  
+We perform the single-cell preprocessing pipeline, including highly variable gene selection, regressing out unwanted sources of variation, data scaling and Principal Component Analysis (PCA), applied to the combined, control, and treated subsets to ensure proper processing before further analysis (see the [Scanpy tutorial](https://scanpy.readthedocs.io/en/stable/tutorials/basics/clustering.html) for details).
 
 ```python
 scg_obj.preProcess()
@@ -141,7 +142,7 @@ scg_obj.runClustering(resolution_comb = res_comb, resolution_ctrl = res_ctrl, re
 
 # Save a copy of the object to facilitate later adjustments of the resolution parameter 
 # for comparison with the clustering results from scConGraph
-scg_obj_copy = scg_obj.copy()
+scg_obj_copy = copy.deepcopy(scg_obj)
 ```
 The following clustering results and their corresponding UMAP visualizations are displayed under both the single-sample and combined-sample strategies:
 
@@ -341,7 +342,7 @@ DrugResponseInfo
   <img width="800"  src="images/DrugResponseTable_initial.png">
 </p>
 
-**Calculating AAC**
+**Calculating AAC**  (if tumor volume/weight data is available)
 
 `Vol_Ratio`, used as an input, represents the ratio of the average tumor volume in the treated group to the control group at day 21 in the P1 PDX experiment:
 <p align="center">
@@ -413,7 +414,7 @@ scg_obj.sankey(DrugResponseInfo)
   <img width="200"  src="images/alluvial1.png">
 </p>
 
-### 5.3 Overall response alluvial diagram
+### 5.3 Overall response alluvial diagram (if tumor volume/weight data is available)
 **Optional**: This alluvial diagram is generated only if `Vol_Ratio` is provided.
 
 Considering overall drug response, another alluvial diagram is generated, where:
@@ -500,7 +501,10 @@ The data were obtained from the following study:
 
 Qazi, M.A. et al. Characterization of the minimal residual disease state reveals distinct evolutionary trajectories of human glioblastoma. Cell Reports 40 (2022).
 
+The processed scConGraph objects are stored in the "scConGraph_applications" folder in the [cloud](https://cloud.tsinghua.edu.cn/d/63ff224544874971b0dd/) and can be used to explore the structure and results of the scConGraph object.
+
 ``` Python
+import scConGraph as scg
 import pickle
 resultPath = "./results/GSE195682_GBM_PDX_chemo_MBT06/"
 
@@ -524,7 +528,7 @@ scg_obj.sankey(DrugResponseInfo)
 </p>
 
 <p align="left">
-  <img width="100"  src="images/GBM_alluvial1.png">
+  <img width="150"  src="images/GBM_alluvial1.png">
 </p>
 
 ``` Python
@@ -543,7 +547,10 @@ The data were obtained from the following study:
 
 Zhang, K. et al. Longitudinal single-cell RNA-seq analysis reveals stress-promoted chemoresistance in metastatic ovarian cancer. Science Advances 8, eabm1831 (2022).
 
+The processed scConGraph objects are stored in the "scConGraph_applications" folder in the [cloud](https://cloud.tsinghua.edu.cn/d/63ff224544874971b0dd/).
+
 ``` Python
+import scConGraph as scg
 import pickle
 resultPath = "./results/GSE165897_EOC733_tumor/"
 
@@ -567,7 +574,7 @@ scg_obj.sankey(DrugResponseInfo)
 </p>
 
 <p align="left">
-  <img width="100"  src="images/HGSOC_alluvial1.png">
+  <img width="150"  src="images/HGSOC_alluvial1.png">
 </p>
 
 ``` Python
